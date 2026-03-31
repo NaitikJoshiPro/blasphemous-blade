@@ -1,0 +1,36 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "fix it"
+    },
+    {
+      "role": "assistant",
+      "content": "Fixed."
+    },
+    {
+      "role": "user",
+      "content": "fix it again"
+    },
+    {
+      "role": "assistant",
+      "content": "Fixed again."
+    },
+    {
+      "role": "user",
+      "content": "still broken"
+    },
+    {
+      "role": "assistant",
+      "content": "I changed the variable name."
+    },
+    {
+      "role": "user",
+      "content": "fix it"
+    },
+    {
+      "role": "assistant",
+      "content": "OK here is another attempt."
+    }
+  ]
+}

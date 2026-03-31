@@ -1,0 +1,1112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blasphemous Blade — AI Workflow Evaluator</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #07070f;
+      --surface: rgba(255,255,255,0.04);
+      --surface-hover: rgba(255,255,255,0.07);
+      --border: rgba(255,255,255,0.08);
+      --border-active: rgba(139,92,246,0.5);
+      --text: #e8e8f0;
+      --text-muted: rgba(232,232,240,0.45);
+      --accent: #8b5cf6;
+      --accent-2: #ec4899;
+      --accent-3: #06b6d4;
+      --success: #10b981;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --radius: 16px;
+      --radius-sm: 10px;
+    }
+
+    html, body {
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    /* ── Cursor glow ── */
+    #glow {
+      position: fixed;
+      width: 700px;
+      height: 700px;
+      border-radius: 50%;
+      background: radial-gradient(circle,
+        rgba(139,92,246,0.12) 0%,
+        rgba(236,72,153,0.06) 40%,
+        transparent 70%
+      );
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      transition: left 0.08s ease-out, top 0.08s ease-out;
+      z-index: 0;
+      will-change: left, top;
+    }
+
+    /* ── Layout ── */
+    .container {
+      position: relative;
+      z-index: 1;
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 0 24px 80px;
+    }
+
+    /* ── Header ── */
+    header {
+      padding: 56px 0 40px;
+      text-align: center;
+    }
+
+    .wordmark {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .wordmark-icon {
+      width: 36px;
+      height: 36px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+    }
+
+    .wordmark-text {
+      font-size: 17px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      background: linear-gradient(90deg, var(--text) 0%, rgba(232,232,240,0.6) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    h1 {
+      font-size: clamp(28px, 5vw, 44px);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      background: linear-gradient(135deg, #e8e8f0 0%, rgba(139,92,246,0.9) 50%, rgba(236,72,153,0.8) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 12px;
+    }
+
+    .subtitle {
+      color: var(--text-muted);
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    /* ── Card ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      padding: 28px;
+      transition: border-color 0.2s;
+    }
+
+    /* ── Drop zone ── */
+    #drop-zone {
+      border: 1.5px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 48px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      background: var(--surface);
+      backdrop-filter: blur(20px);
+      position: relative;
+    }
+
+    #drop-zone:hover, #drop-zone.drag-over {
+      border-color: var(--border-active);
+      background: rgba(139,92,246,0.05);
+    }
+
+    #drop-zone.drag-over {
+      transform: scale(1.01);
+    }
+
+    .drop-icon {
+      font-size: 36px;
+      margin-bottom: 14px;
+      opacity: 0.7;
+    }
+
+    .drop-title {
+      font-size: 16px;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: var(--text);
+    }
+
+    .drop-sub {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 20px;
+    }
+
+    .file-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      margin-bottom: 12px;
+      min-height: 0;
+    }
+
+    .file-pill {
+      background: rgba(139,92,246,0.15);
+      border: 1px solid rgba(139,92,246,0.3);
+      border-radius: 100px;
+      padding: 4px 12px;
+      font-size: 12px;
+      color: #c4b5fd;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .file-pill button {
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: rgba(196,181,253,0.6);
+      font-size: 14px;
+      line-height: 1;
+      padding: 0;
+    }
+
+    .file-pill button:hover { color: var(--danger); }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 22px;
+      border-radius: 100px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      transition: all 0.2s;
+      letter-spacing: 0.01em;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: white;
+    }
+
+    .btn-primary:hover {
+      opacity: 0.9;
+      transform: translateY(-1px);
+      box-shadow: 0 8px 24px rgba(139,92,246,0.35);
+    }
+
+    .btn-primary:active { transform: translateY(0); }
+
+    .btn-ghost {
+      background: var(--surface-hover);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+    }
+
+    .btn-ghost:hover { color: var(--text); border-color: rgba(255,255,255,0.15); }
+
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none !important; }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 20px;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-left: auto;
+    }
+
+    /* Toggle switch */
+    .toggle {
+      position: relative;
+      width: 36px;
+      height: 20px;
+    }
+
+    .toggle input { opacity: 0; width: 0; height: 0; }
+
+    .toggle-slider {
+      position: absolute;
+      inset: 0;
+      background: rgba(255,255,255,0.12);
+      border-radius: 20px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    .toggle-slider::before {
+      content: "";
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      left: 3px;
+      top: 3px;
+      background: white;
+      border-radius: 50%;
+      transition: 0.2s;
+    }
+
+    .toggle input:checked + .toggle-slider { background: var(--accent); }
+    .toggle input:checked + .toggle-slider::before { transform: translateX(16px); }
+
+    /* ── Loader ── */
+    #loader {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      padding: 48px 0;
+      text-align: center;
+    }
+
+    .spinner {
+      width: 44px;
+      height: 44px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loader-text {
+      color: var(--text-muted);
+      font-size: 14px;
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse { 0%,100%{opacity:0.5} 50%{opacity:1} }
+
+    /* ── Results ── */
+    #results { display: none; }
+
+    .results-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 28px;
+      flex-wrap: wrap;
+    }
+
+    .score-block {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    /* Score ring */
+    .score-ring {
+      position: relative;
+      width: 90px;
+      height: 90px;
+      flex-shrink: 0;
+    }
+
+    .score-ring svg {
+      transform: rotate(-90deg);
+      width: 90px;
+      height: 90px;
+    }
+
+    .ring-bg { fill: none; stroke: var(--border); stroke-width: 6; }
+    .ring-fill {
+      fill: none;
+      stroke-width: 6;
+      stroke-linecap: round;
+      stroke-dasharray: 220;
+      stroke-dashoffset: 220;
+      transition: stroke-dashoffset 1.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .score-ring-text {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .score-value {
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    .score-denom {
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    .score-meta h2 {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .grade-badge {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 100px;
+      font-size: 12px;
+      font-weight: 700;
+      margin-left: 8px;
+    }
+
+    .score-summary {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 4px;
+      max-width: 500px;
+      line-height: 1.5;
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 4px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 24px;
+    }
+
+    .tab {
+      padding: 10px 16px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-muted);
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: all 0.15s;
+      background: none;
+      border-left: none;
+      border-right: none;
+      border-top: none;
+      margin-bottom: -1px;
+    }
+
+    .tab:hover { color: var(--text); }
+    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Metric bars */
+    .metric-group {
+      margin-bottom: 24px;
+    }
+
+    .metric-group-title {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+
+    .metric-row {
+      display: grid;
+      grid-template-columns: 1fr 120px 60px;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+    }
+
+    .metric-row:last-child { border-bottom: none; }
+
+    .metric-name {
+      font-size: 13px;
+      color: var(--text);
+    }
+
+    .metric-bar-wrap {
+      height: 5px;
+      background: var(--border);
+      border-radius: 100px;
+      overflow: hidden;
+    }
+
+    .metric-bar {
+      height: 100%;
+      border-radius: 100px;
+      width: 0;
+      transition: width 1s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .metric-score {
+      font-size: 12px;
+      font-weight: 600;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .metric-tooltip {
+      grid-column: 1 / -1;
+      font-size: 11px;
+      color: var(--text-muted);
+      padding: 0 0 4px;
+      display: none;
+      line-height: 1.5;
+    }
+
+    .metric-row:hover .metric-tooltip { display: block; }
+
+    /* Phase breakdown */
+    .phase-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 12px;
+    }
+
+    .phase-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 16px;
+      text-align: center;
+    }
+
+    .phase-label {
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .phase-count {
+      font-size: 28px;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    .phase-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    /* Security flags */
+    .flag-list { display: flex; flex-direction: column; gap: 10px; }
+
+    .flag-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 14px;
+      background: rgba(239,68,68,0.06);
+      border: 1px solid rgba(239,68,68,0.15);
+      border-radius: var(--radius-sm);
+    }
+
+    .flag-icon { font-size: 18px; flex-shrink: 0; }
+
+    .flag-type {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--danger);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .flag-desc { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
+    .flag-penalty { font-size: 12px; color: var(--danger); margin-top: 4px; font-weight: 600; }
+
+    .no-flags {
+      text-align: center;
+      padding: 32px;
+      color: var(--success);
+      font-size: 14px;
+    }
+
+    /* Score breakdown */
+    .breakdown-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .breakdown-row:last-child { border-bottom: none; }
+    .breakdown-label { font-size: 14px; }
+    .breakdown-value { font-size: 15px; font-weight: 700; }
+
+    /* Compare mode */
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+    }
+
+    .compare-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 20px;
+    }
+
+    .compare-rank {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .compare-name {
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 4px;
+      word-break: break-all;
+    }
+
+    .compare-score {
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    /* Misc */
+    .section-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 16px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 100px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(255,255,255,0.07);
+      color: var(--text-muted);
+    }
+
+    #error-banner {
+      display: none;
+      background: rgba(239,68,68,0.08);
+      border: 1px solid rgba(239,68,68,0.2);
+      border-radius: var(--radius-sm);
+      padding: 14px 18px;
+      font-size: 13px;
+      color: #fca5a5;
+      margin-top: 12px;
+    }
+
+    .hidden-input { display: none; }
+
+    /* Responsive tweaks */
+    @media (max-width: 600px) {
+      .results-header { flex-direction: column; }
+      .metric-row { grid-template-columns: 1fr 80px 48px; gap: 8px; }
+      .controls { flex-direction: column; align-items: stretch; }
+      .toggle-row { margin-left: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div id="glow"></div>
+
+  <div class="container">
+    <header>
+      <div class="wordmark">
+        <div class="wordmark-icon">⚔️</div>
+        <span class="wordmark-text">blasphemous-blade</span>
+      </div>
+      <h1>AI Workflow Evaluator</h1>
+      <p class="subtitle">Score how effectively an engineer uses AI during software development.</p>
+    </header>
+
+    <!-- Upload -->
+    <div id="upload-section">
+      <div id="drop-zone" role="button" tabindex="0" aria-label="Upload transcript files">
+        <div class="drop-icon">📄</div>
+        <div class="drop-title">Drop transcripts here</div>
+        <div class="drop-sub">Supports .txt, .json, .md — multiple files for comparison</div>
+        <div class="file-list" id="file-list"></div>
+        <input type="file" id="file-input" class="hidden-input" multiple accept=".txt,.json,.md,.log" />
+        <button class="btn btn-ghost" onclick="document.getElementById('file-input').click()">Browse files</button>
+      </div>
+
+      <div id="error-banner"></div>
+
+      <div class="controls">
+        <button class="btn btn-primary" id="evaluate-btn" disabled onclick="runEvaluation()">
+          ⚡ Evaluate
+        </button>
+        <button class="btn btn-ghost" id="reset-btn" style="display:none" onclick="reset()">Reset</button>
+        <div class="toggle-row">
+          <label class="toggle">
+            <input type="checkbox" id="dynamic-toggle" checked />
+            <span class="toggle-slider"></span>
+          </label>
+          <span>Dynamic AI scoring</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Loader -->
+    <div id="loader">
+      <div class="spinner"></div>
+      <div class="loader-text" id="loader-text">Parsing transcript…</div>
+    </div>
+
+    <!-- Results -->
+    <div id="results"></div>
+  </div>
+
+  <script>
+    // ── Cursor glow ──────────────────────────────────────────────────────────
+    const glow = document.getElementById('glow');
+    let mouseX = window.innerWidth / 2, mouseY = window.innerHeight / 2;
+    document.addEventListener('mousemove', e => {
+      mouseX = e.clientX; mouseY = e.clientY;
+      glow.style.left = mouseX + 'px';
+      glow.style.top  = mouseY + 'px';
+    });
+
+    // ── File management ──────────────────────────────────────────────────────
+    let selectedFiles = [];
+
+    const dropZone   = document.getElementById('drop-zone');
+    const fileInput  = document.getElementById('file-input');
+    const fileList   = document.getElementById('file-list');
+    const evalBtn    = document.getElementById('evaluate-btn');
+    const resetBtn   = document.getElementById('reset-btn');
+    const errorBanner = document.getElementById('error-banner');
+
+    dropZone.addEventListener('click', e => {
+      if (e.target === dropZone || e.target.classList.contains('drop-title') || e.target.classList.contains('drop-sub') || e.target.classList.contains('drop-icon')) {
+        fileInput.click();
+      }
+    });
+
+    dropZone.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') fileInput.click(); });
+
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('drag-over');
+      addFiles([...e.dataTransfer.files]);
+    });
+
+    fileInput.addEventListener('change', () => {
+      addFiles([...fileInput.files]);
+      fileInput.value = '';
+    });
+
+    function addFiles(files) {
+      const allowed = ['.txt', '.json', '.md', '.log'];
+      files.forEach(f => {
+        const ext = '.' + f.name.split('.').pop().toLowerCase();
+        if (!allowed.includes(ext)) { showError(`Unsupported file type: ${f.name}`); return; }
+        if (!selectedFiles.find(x => x.name === f.name)) selectedFiles.push(f);
+      });
+      renderFilePills();
+    }
+
+    function removeFile(name) {
+      selectedFiles = selectedFiles.filter(f => f.name !== name);
+      renderFilePills();
+    }
+
+    function renderFilePills() {
+      fileList.innerHTML = '';
+      selectedFiles.forEach(f => {
+        const pill = document.createElement('div');
+        pill.className = 'file-pill';
+        pill.innerHTML = `<span>${f.name}</span><button onclick="removeFile('${f.name}')" title="Remove">×</button>`;
+        fileList.appendChild(pill);
+      });
+      evalBtn.disabled = selectedFiles.length === 0;
+      hideError();
+    }
+
+    function showError(msg) {
+      errorBanner.textContent = msg;
+      errorBanner.style.display = 'block';
+    }
+
+    function hideError() {
+      errorBanner.style.display = 'none';
+    }
+
+    // ── Evaluation ───────────────────────────────────────────────────────────
+    const loaderMsgs = [
+      'Parsing transcript…',
+      'Detecting phases…',
+      'Scanning for secrets…',
+      'Scoring structured metrics…',
+      'Running dynamic evaluation…',
+      'Building insights…',
+    ];
+    let loaderInterval;
+
+    async function runEvaluation() {
+      if (!selectedFiles.length) return;
+      hideError();
+      showLoader();
+
+      const formData = new FormData();
+      selectedFiles.forEach(f => formData.append('transcripts', f));
+      const useDynamic = document.getElementById('dynamic-toggle').checked;
+      formData.append('dynamic', useDynamic ? 'true' : 'false');
+
+      try {
+        const res = await fetch('/api/evaluate', { method: 'POST', body: formData });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Evaluation failed');
+        hideLoader();
+        renderResults(data);
+      } catch (err) {
+        hideLoader();
+        showError(err.message);
+      }
+    }
+
+    function showLoader() {
+      document.getElementById('upload-section').style.opacity = '0.3';
+      document.getElementById('upload-section').style.pointerEvents = 'none';
+      document.getElementById('loader').style.display = 'flex';
+      document.getElementById('results').style.display = 'none';
+      let i = 0;
+      const loaderText = document.getElementById('loader-text');
+      loaderText.textContent = loaderMsgs[0];
+      loaderInterval = setInterval(() => {
+        i = (i + 1) % loaderMsgs.length;
+        loaderText.textContent = loaderMsgs[i];
+      }, 1800);
+    }
+
+    function hideLoader() {
+      clearInterval(loaderInterval);
+      document.getElementById('loader').style.display = 'none';
+      document.getElementById('upload-section').style.opacity = '1';
+      document.getElementById('upload-section').style.pointerEvents = 'auto';
+    }
+
+    function reset() {
+      selectedFiles = [];
+      renderFilePills();
+      document.getElementById('results').style.display = 'none';
+      document.getElementById('results').innerHTML = '';
+      resetBtn.style.display = 'none';
+      hideError();
+    }
+
+    // ── Result rendering ─────────────────────────────────────────────────────
+    function renderResults(data) {
+      const container = document.getElementById('results');
+      container.innerHTML = '';
+      container.style.display = 'block';
+      resetBtn.style.display = 'inline-flex';
+
+      if (data.comparison) {
+        renderComparison(data, container);
+      } else {
+        renderSingle(data, container);
+      }
+    }
+
+    function renderSingle(d, container) {
+      const pct = d.scores.percentage;
+      const grade = d.scores ? d.scores : {};
+      const gradeStr = d.grade;
+      const gradeColor = pct >= 85 ? '#10b981' : pct >= 70 ? '#f59e0b' : '#ef4444';
+      const ringColor = pct >= 85
+        ? 'url(#grad-green)'
+        : pct >= 70 ? 'url(#grad-amber)' : 'url(#grad-red)';
+      const circumference = 220;
+      const offset = circumference - (pct / 100) * circumference;
+
+      const html = `
+        <div class="results-header">
+          <div class="score-block">
+            <div class="score-ring">
+              <svg viewBox="0 0 80 80">
+                <defs>
+                  <linearGradient id="grad-green" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#10b981"/>
+                    <stop offset="100%" stop-color="#06b6d4"/>
+                  </linearGradient>
+                  <linearGradient id="grad-amber" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#f59e0b"/>
+                    <stop offset="100%" stop-color="#ec4899"/>
+                  </linearGradient>
+                  <linearGradient id="grad-red" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#ef4444"/>
+                    <stop offset="100%" stop-color="#f97316"/>
+                  </linearGradient>
+                  <linearGradient id="grad-purple" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#8b5cf6"/>
+                    <stop offset="100%" stop-color="#ec4899"/>
+                  </linearGradient>
+                </defs>
+                <circle class="ring-bg" cx="40" cy="40" r="35"/>
+                <circle class="ring-fill" id="ring-fill" cx="40" cy="40" r="35"
+                  stroke="${ringColor}" stroke-dashoffset="${circumference}"/>
+              </svg>
+              <div class="score-ring-text">
+                <span class="score-value" style="color:${gradeColor}">${d.scores.total}</span>
+                <span class="score-denom">/ 100</span>
+              </div>
+            </div>
+            <div class="score-meta">
+              <h2>
+                ${pct.toFixed(0)}% Quality
+                <span class="grade-badge" style="background:${gradeColor}22;color:${gradeColor}">${gradeStr}</span>
+              </h2>
+              <div class="score-summary">${d.summary}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tabs" id="tabs">
+          <button class="tab active" onclick="switchTab('metrics')">Metrics</button>
+          <button class="tab" onclick="switchTab('phases')">Phases</button>
+          <button class="tab" onclick="switchTab('security')">Security ${d.security_flags.length ? `<span style="color:var(--danger)">⚠ ${d.security_flags.length}</span>` : '✓'}</button>
+          <button class="tab" onclick="switchTab('breakdown')">Score Breakdown</button>
+        </div>
+
+        <div class="tab-panel active" id="tab-metrics">
+          ${renderMetricsPanel(d.metrics)}
+        </div>
+        <div class="tab-panel" id="tab-phases">
+          ${renderPhasesPanel(d.phase_breakdown)}
+        </div>
+        <div class="tab-panel" id="tab-security">
+          ${renderSecurityPanel(d.security_flags)}
+        </div>
+        <div class="tab-panel" id="tab-breakdown">
+          ${renderBreakdownPanel(d.scores)}
+        </div>
+      `;
+
+      container.innerHTML = html;
+
+      // Animate ring
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          const fill = document.getElementById('ring-fill');
+          if (fill) fill.style.strokeDashoffset = offset;
+        }, 100);
+      });
+
+      // Animate bars
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          document.querySelectorAll('.metric-bar[data-pct]').forEach(bar => {
+            bar.style.width = bar.dataset.pct + '%';
+          });
+        }, 200);
+      });
+    }
+
+    function renderMetricsPanel(metrics) {
+      const groups = {
+        guideline: { label: 'Guideline Metrics', items: [] },
+        heuristic: { label: 'Heuristic Metrics', items: [] },
+        dynamic: { label: 'Dynamic AI Evaluation', items: [] },
+      };
+
+      metrics.forEach(m => {
+        if (groups[m.category]) groups[m.category].items.push(m);
+      });
+
+      return Object.values(groups).filter(g => g.items.length).map(g => `
+        <div class="metric-group">
+          <div class="metric-group-title">${g.label}</div>
+          ${g.items.map(m => {
+            const pct = m.max_score > 0 ? (m.score / m.max_score * 100) : 0;
+            const color = pct >= 80 ? '#10b981' : pct >= 60 ? '#f59e0b' : '#ef4444';
+            return `
+            <div class="metric-row">
+              <div class="metric-name">${m.name}</div>
+              <div class="metric-bar-wrap">
+                <div class="metric-bar" data-pct="${pct.toFixed(1)}" style="background:${color}"></div>
+              </div>
+              <div class="metric-score" style="color:${color}">${m.score}/${m.max_score}</div>
+              <div class="metric-tooltip">${m.reasoning} (confidence: ${(m.confidence * 100).toFixed(0)}%)</div>
+            </div>`;
+          }).join('')}
+        </div>
+      `).join('');
+    }
+
+    function renderPhasesPanel(phases) {
+      const colors = {
+        planning: '#8b5cf6',
+        implementation: '#06b6d4',
+        debugging: '#ef4444',
+        iteration: '#f59e0b',
+        unknown: '#6b7280',
+      };
+      const icons = { planning: '🗺', implementation: '⚙️', debugging: '🐛', iteration: '🔄', unknown: '❓' };
+      const entries = Object.entries(phases).filter(([,v]) => v > 0);
+
+      if (!entries.length) return '<p style="color:var(--text-muted);text-align:center;padding:32px">No phase data available.</p>';
+
+      const total = entries.reduce((s,[,v]) => s+v, 0);
+
+      return `
+        <div class="phase-grid">
+          ${entries.map(([phase, count]) => `
+            <div class="phase-card">
+              <div class="phase-label" style="color:${colors[phase]||'#6b7280'}">${icons[phase]||''}  ${phase}</div>
+              <div class="phase-count" style="color:${colors[phase]||'#6b7280'}">${count}</div>
+              <div class="phase-sub">${((count/total)*100).toFixed(0)}% of turns</div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function renderSecurityPanel(flags) {
+      if (!flags.length) {
+        return `<div class="no-flags">✅ No security issues detected</div>`;
+      }
+      return `
+        <div class="flag-list">
+          ${flags.map(f => `
+            <div class="flag-item">
+              <div class="flag-icon">🚨</div>
+              <div>
+                <div class="flag-type">${f.type.replace(/_/g, ' ')}</div>
+                <div class="flag-desc">${f.description}</div>
+                <div class="flag-penalty">Penalty: -${f.penalty} pts</div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function renderBreakdownPanel(scores) {
+      const dynNote = scores.dynamic_available === false
+        ? ' <span style="color:var(--text-muted);font-size:12px">(unavailable)</span>' : '';
+      return `
+        <div class="card">
+          <div class="breakdown-row">
+            <span class="breakdown-label">Structured Score</span>
+            <span class="breakdown-value">${scores.structured} / 75</span>
+          </div>
+          <div class="breakdown-row">
+            <span class="breakdown-label">Dynamic AI Score${dynNote}</span>
+            <span class="breakdown-value">${scores.dynamic} / 25</span>
+          </div>
+          <div class="breakdown-row">
+            <span class="breakdown-label" style="color:var(--danger)">Security Penalty</span>
+            <span class="breakdown-value" style="color:var(--danger)">-${scores.penalty}</span>
+          </div>
+          <div class="breakdown-row" style="border-top:1px solid var(--border);margin-top:4px">
+            <span class="breakdown-label" style="font-weight:700">Total</span>
+            <span class="breakdown-value" style="font-size:20px">${scores.total} / ${scores.max}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderComparison(data, container) {
+      const html = `
+        <div style="margin-bottom:24px">
+          <div class="section-title">Ranking — ${data.count} transcripts</div>
+          <div class="compare-grid">
+            ${data.ranking.map((r, i) => {
+              const colors = ['#f59e0b','#94a3b8','#cd7c2c'];
+              return `
+              <div class="compare-card">
+                <div class="compare-rank" style="color:${colors[i]||'var(--text-muted)'}">
+                  #${r.rank} ${i===0?'🏆':''}
+                </div>
+                <div class="compare-name">${r.transcript.split('/').pop()}</div>
+                <div class="compare-score" style="color:${r.score>=85?'#10b981':r.score>=70?'#f59e0b':'#ef4444'}">
+                  ${r.score}
+                </div>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>
+        ${data.results.map((r, i) => `
+          <details style="margin-bottom:16px">
+            <summary style="cursor:pointer;padding:16px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);list-style:none;display:flex;justify-content:space-between;align-items:center">
+              <span style="font-weight:600">${r.transcript.split('/').pop()}</span>
+              <span style="font-size:20px;font-weight:800;color:${r.scores.percentage>=85?'#10b981':r.scores.percentage>=70?'#f59e0b':'#ef4444'}">${r.scores.total}</span>
+            </summary>
+            <div style="padding:20px;border:1px solid var(--border);border-top:none;border-radius:0 0 var(--radius-sm) var(--radius-sm);background:var(--surface)">
+              <p style="font-size:13px;color:var(--text-muted);margin-bottom:16px">${r.summary}</p>
+              ${renderMetricsPanel(r.metrics)}
+            </div>
+          </details>
+        `).join('')}
+      `;
+      container.innerHTML = html;
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          document.querySelectorAll('.metric-bar[data-pct]').forEach(bar => {
+            bar.style.width = bar.dataset.pct + '%';
+          });
+        }, 200);
+      });
+    }
+
+    // ── Tabs ──────────────────────────────────────────────────────────────────
+    function switchTab(name) {
+      document.querySelectorAll('.tab').forEach((t, i) => {
+        const names = ['metrics','phases','security','breakdown'];
+        t.classList.toggle('active', names[i] === name);
+      });
+      document.querySelectorAll('.tab-panel').forEach(p => {
+        p.classList.toggle('active', p.id === 'tab-' + name);
+      });
+    }
+  </script>
+</body>
+</html>

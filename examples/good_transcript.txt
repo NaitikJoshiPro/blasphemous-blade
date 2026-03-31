@@ -1,0 +1,23 @@
+User: I am building a FastAPI service that needs to authenticate users via JWT. Before we write any code, let me outline what I need: a /login endpoint that returns a signed JWT, a /me endpoint that requires a valid token, and a /logout endpoint that invalidates the session. I am using Python 3.11, fastapi, python-jose for JWT, and passlib for password hashing. What is the best structure for this?
+
+Assistant: Great plan. I recommend a structure like this: separate auth router, a deps.py for dependency injection of the current user, a security.py for token logic, and a schemas.py for Pydantic models. Here is a skeleton...
+
+User: That looks clean. Can you implement the /login endpoint first? The user model has email and hashed_password fields. I want to store the JWT secret in an environment variable, not hardcoded.
+
+Assistant: Here is the login endpoint using oauth2_scheme and reading the secret from os.environ...
+
+User: Works. I tested it and get a token back. Now implement /me. It should decode the token and return the user object. Add proper error handling for expired or invalid tokens.
+
+Assistant: Here is /me with HTTPException for 401 on invalid or expired tokens...
+
+User: I got an error: jose.exceptions.ExpiredSignatureError. The token expires too fast. How do I adjust the expiry?
+
+Assistant: In your create_access_token function, change the timedelta to a longer value, e.g. timedelta(minutes=60)...
+
+User: Fixed. Also I noticed we have no tests. Can you write a pytest fixture that creates a test client and a helper that generates a valid token for test use?
+
+Assistant: Here are pytest fixtures for the test client and token generation...
+
+User: Perfect. One last thing - can you add type hints throughout and extract the token validation logic into a reusable get_current_user dependency so it can be shared across routes?
+
+Assistant: Here is the refactored version with full type hints and a reusable get_current_user dependency...
